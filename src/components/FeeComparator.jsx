@@ -1,164 +1,240 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { ChevronDown } from 'lucide-react';
 import { PLATFORMS, computeFees, solveListingPrice } from '../data/platforms.js';
 
 const fmt = (n) => `$${Number(n || 0).toFixed(2)}`;
 
 export default function FeeComparator({ focusPlatform = null }) {
+  const [selectedId, setSelectedId] = useState(focusPlatform?.id || 'etsy');
   const [mode, setMode] = useState('forward'); // 'forward' | 'reverse'
-  const [salePrice, setSalePrice] = useState(45);
+  const [salePrice, setSalePrice] = useState(50);
   const [targetProfit, setTargetProfit] = useState(20);
-  const [shippingCharged, setShippingCharged] = useState(5);
-  const [itemCost, setItemCost] = useState(14);
-  const [shippingCost, setShippingCost] = useState(4.8);
+  const [itemCost, setItemCost] = useState(15);
+  const [shippingCost, setShippingCost] = useState(5);
+  const [shippingCharged, setShippingCharged] = useState(0);
   const [adPct, setAdPct] = useState(0);
+  const [showMore, setShowMore] = useState(false);
 
-  const rows = useMemo(() => {
-    const list = focusPlatform
-      ? [focusPlatform, ...PLATFORMS.filter((p) => p.id !== focusPlatform.id)]
-      : PLATFORMS;
-    return list
-      .map((p) => ({
+  const activePlatform = focusPlatform || PLATFORMS.find((p) => p.id === selectedId) || PLATFORMS[0];
+
+  const rows = useMemo(
+    () =>
+      PLATFORMS.map((p) => ({
         platform: p,
         calc: computeFees(p, { salePrice, shippingCharged, itemCost, shippingCost, adPct }),
         neededPrice: solveListingPrice(p, { targetProfit, itemCost, shippingCost, adPct }),
-      }))
-      .sort((a, b) => (mode === 'forward' ? b.calc.netProfit - a.calc.netProfit : a.neededPrice - b.neededPrice));
-  }, [focusPlatform, salePrice, targetProfit, shippingCharged, itemCost, shippingCost, adPct, mode]);
+      })).sort((a, b) => (mode === 'forward' ? b.calc.netProfit - a.calc.netProfit : a.neededPrice - b.neededPrice)),
+    [salePrice, targetProfit, shippingCharged, itemCost, shippingCost, adPct, mode],
+  );
 
-  const highlight = focusPlatform
-    ? rows.find((r) => r.platform.id === focusPlatform.id) || rows[0]
-    : rows[0];
+  const current = rows.find((r) => r.platform.id === activePlatform.id) || rows[0];
+  const gross = Math.max(0.01, current.calc.gross);
+  const feeShare = Math.min(100, (current.calc.totalFees / gross) * 100);
+  const costShare = Math.min(100 - feeShare, (current.calc.totalCost / gross) * 100);
+  const profitShare = Math.max(0, 100 - feeShare - costShare);
+
+  const maxProfit = Math.max(1, ...rows.map((r) => Math.max(0, r.calc.netProfit)));
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Interactive Sliders */}
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
-          <div className="grid grid-cols-2 gap-2">
+    <div className="space-y-8">
+      {/* Simple Calculator Card */}
+      <div className="grid gap-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8 lg:grid-cols-12">
+        {/* Left: 3 plain inputs */}
+        <div className="space-y-5 lg:col-span-5">
+          <div className="inline-flex w-full rounded-2xl bg-slate-100 p-1">
             <button
               type="button"
               onClick={() => setMode('forward')}
-              className={`rounded-xl py-2 text-xs font-bold transition ${mode === 'forward' ? 'bg-emerald-700 text-white' : 'border border-slate-200 bg-slate-50 text-slate-700'}`}
+              className={`flex-1 rounded-xl py-2 text-xs font-semibold transition ${mode === 'forward' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
             >
-              Price → Net Profit
+              What do I keep?
             </button>
             <button
               type="button"
               onClick={() => setMode('reverse')}
-              className={`rounded-xl py-2 text-xs font-bold transition ${mode === 'reverse' ? 'bg-emerald-700 text-white' : 'border border-slate-200 bg-slate-50 text-slate-700'}`}
+              className={`flex-1 rounded-xl py-2 text-xs font-semibold transition ${mode === 'reverse' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
             >
-              Target Profit → Price
+              What should I charge?
             </button>
           </div>
 
-          {mode === 'forward' ? (
-            <label className="block text-xs font-semibold text-slate-700">
-              <div className="flex justify-between"><span>Item Sale Price</span><span className="font-mono text-emerald-700">{fmt(salePrice)}</span></div>
-              <input type="range" min="1" max="500" step="1" value={salePrice} onChange={(e) => setSalePrice(Number(e.target.value))} className="mt-1.5 w-full accent-emerald-700" />
-              <input type="number" min="0" step="0.01" value={salePrice} onChange={(e) => setSalePrice(Number(e.target.value) || 0)} className="mt-1.5 h-9 w-full rounded-lg border border-slate-200 px-3 font-mono text-sm" />
-            </label>
-          ) : (
-            <label className="block text-xs font-semibold text-slate-700">
-              <div className="flex justify-between"><span>Target Net Profit</span><span className="font-mono text-emerald-700">{fmt(targetProfit)}</span></div>
-              <input type="range" min="1" max="250" step="1" value={targetProfit} onChange={(e) => setTargetProfit(Number(e.target.value))} className="mt-1.5 w-full accent-emerald-700" />
-              <input type="number" min="0" step="0.01" value={targetProfit} onChange={(e) => setTargetProfit(Number(e.target.value) || 0)} className="mt-1.5 h-9 w-full rounded-lg border border-slate-200 px-3 font-mono text-sm" />
-            </label>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            {mode === 'forward' && (
-              <label className="block text-xs font-semibold text-slate-700">
-                Shipping Charged
-                <input type="number" min="0" step="0.1" value={shippingCharged} onChange={(e) => setShippingCharged(Number(e.target.value) || 0)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2.5 font-mono text-sm" />
+          <div className="space-y-3">
+            {mode === 'forward' ? (
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-600">You sell the item for ($)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={salePrice}
+                  onChange={(e) => setSalePrice(Number(e.target.value) || 0)}
+                  className="mt-1 h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-lg font-bold text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
+                />
+              </label>
+            ) : (
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-600">Profit you want to keep ($)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={targetProfit}
+                  onChange={(e) => setTargetProfit(Number(e.target.value) || 0)}
+                  className="mt-1 h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-lg font-bold text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
+                />
               </label>
             )}
-            <label className="block text-xs font-semibold text-slate-700">
-              Item Cost (COGS)
-              <input type="number" min="0" step="0.1" value={itemCost} onChange={(e) => setItemCost(Number(e.target.value) || 0)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2.5 font-mono text-sm" />
-            </label>
-            <label className="block text-xs font-semibold text-slate-700">
-              Actual Shipping Cost
-              <input type="number" min="0" step="0.1" value={shippingCost} onChange={(e) => setShippingCost(Number(e.target.value) || 0)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2.5 font-mono text-sm" />
-            </label>
-            <label className="block text-xs font-semibold text-slate-700">
-              Ads / Promoted (%)
-              <input type="number" min="0" max="40" step="0.5" value={adPct} onChange={(e) => setAdPct(Number(e.target.value) || 0)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2.5 font-mono text-sm" />
-            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-600">Item cost ($)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={itemCost}
+                  onChange={(e) => setItemCost(Number(e.target.value) || 0)}
+                  className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold focus:border-slate-900 focus:bg-white focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-600">Shipping you pay ($)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={shippingCost}
+                  onChange={(e) => setShippingCost(Number(e.target.value) || 0)}
+                  className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold focus:border-slate-900 focus:bg-white focus:outline-none"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowMore((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800"
+            >
+              Add buyer shipping or ad fee <ChevronDown size={14} className={`transition ${showMore ? 'rotate-180' : ''}`} />
+            </button>
+            {showMore && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">Buyer pays shipping ($)</span>
+                  <input type="number" min="0" step="0.5" value={shippingCharged} onChange={(e) => setShippingCharged(Number(e.target.value) || 0)} className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">Ad fee (%)</span>
+                  <input type="number" min="0" max="40" step="0.5" value={adPct} onChange={(e) => setAdPct(Number(e.target.value) || 0)} className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm" />
+                </label>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Instant Summary Card */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7">
+        {/* Right: Crystal-clear visual answer */}
+        <div className="flex flex-col justify-between gap-6 rounded-2xl bg-slate-50 p-6 lg:col-span-7">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-              {focusPlatform ? `${focusPlatform.name} Snapshot` : `Best Net Profit: ${highlight.platform.name}`}
+            <div className="flex flex-wrap gap-1.5">
+              {PLATFORMS.slice(0, 6).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedId(p.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    activePlatform.id === p.id
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
             </div>
-            <div className="mt-2 flex flex-wrap items-baseline gap-4">
-              <div className="font-mono text-4xl font-extrabold text-slate-900">
-                {mode === 'forward' ? fmt(highlight.calc.netProfit) : fmt(highlight.neededPrice)}
+
+            <div className="mt-6">
+              <div className="text-xs font-semibold text-slate-500">
+                {mode === 'forward' ? `After ${activePlatform.name} fees & costs, you keep` : `To keep ${fmt(targetProfit)} on ${activePlatform.name}, charge`}
               </div>
-              <div className="text-xs text-slate-500">
-                {mode === 'forward'
-                  ? `net profit (${highlight.calc.marginPct.toFixed(1)}% margin · ${highlight.calc.effectiveFeePct.toFixed(1)}% total fees)`
-                  : `suggested total price (buyer pays) to clear ${fmt(targetProfit)} net`}
+              <div className={`mt-1 text-5xl font-extrabold tracking-tight tabular-nums ${mode === 'forward' && current.calc.netProfit < 0 ? 'text-rose-600' : 'text-slate-900'}`}>
+                {mode === 'forward' ? fmt(current.calc.netProfit) : fmt(current.neededPrice)}
               </div>
+              <p className="mt-2 text-xs text-slate-500">{activePlatform.breakdown}</p>
             </div>
-            <p className="mt-2 text-xs text-slate-600">{highlight.platform.breakdown}</p>
           </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3 text-xs">
-            <div>
-              <div className="text-slate-500">Gross Sale</div>
-              <div className="font-mono font-bold text-slate-900">{fmt(highlight.calc.gross)}</div>
+          {mode === 'forward' && (
+            <div className="space-y-2.5">
+              <div className="flex h-4 w-full overflow-hidden rounded-full bg-slate-200">
+                <div style={{ width: `${profitShare}%` }} className="bg-emerald-500 transition-all" title="Your profit" />
+                <div style={{ width: `${costShare}%` }} className="bg-slate-400 transition-all" title="Your costs" />
+                <div style={{ width: `${feeShare}%` }} className="bg-rose-400 transition-all" title="Platform fees" />
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  <span className="text-slate-600">Profit: <strong className="text-slate-900">{fmt(current.calc.netProfit)}</strong></span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
+                  <span className="text-slate-600">Costs: <strong className="text-slate-900">{fmt(current.calc.totalCost)}</strong></span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                  <span className="text-slate-600">Fees: <strong className="text-slate-900">{fmt(current.calc.totalFees)}</strong></span>
+                </div>
+              </div>
             </div>
-            <div>
-              <div className="text-slate-500">Platform + Ad Fees</div>
-              <div className="font-mono font-bold text-rose-700">-{fmt(highlight.calc.totalFees)}</div>
-            </div>
-            <div>
-              <div className="text-slate-500">Item + Shipping</div>
-              <div className="font-mono font-bold text-slate-800">-{fmt(highlight.calc.totalCost)}</div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Live Side-by-Side Comparison Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-3 text-sm font-bold text-slate-900">
-          Live Side-by-Side Comparison ({PLATFORMS.length} Platforms)
+      {/* Simple Visual Comparison Bars */}
+      <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-7">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-slate-900">
+            {mode === 'forward' ? 'Where you keep the most profit' : 'Lowest price needed per platform'}
+          </h2>
+          <span className="text-xs text-slate-500">Click any row to inspect</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5">Platform</th>
-                <th className="px-4 py-2.5 text-right">Total Fees</th>
-                <th className="px-4 py-2.5 text-right">Fee %</th>
-                <th className="px-4 py-2.5 text-right">{mode === 'forward' ? 'Net Profit' : 'List Price Needed'}</th>
-                <th className="px-4 py-2.5 text-right">Margin</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map(({ platform, calc, neededPrice }, idx) => (
-                <tr key={platform.id} className={focusPlatform?.id === platform.id ? 'bg-emerald-50/70' : idx === 0 ? 'bg-emerald-50/30' : 'hover:bg-slate-50'}>
-                  <td className="px-4 py-2.5 font-semibold">
-                    <Link to={`/${platform.slug}`} className="text-slate-900 hover:text-emerald-700 hover:underline">
-                      {platform.name}
-                    </Link>
-                    <span className="ml-2 text-[10px] font-normal text-slate-400">{platform.region}</span>
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-mono text-rose-700">{fmt(calc.totalFees)}</td>
-                  <td className="px-4 py-2.5 text-right font-mono text-slate-600">{calc.effectiveFeePct.toFixed(1)}%</td>
-                  <td className={`px-4 py-2.5 text-right font-mono font-bold ${mode === 'forward' && calc.netProfit < 0 ? 'text-red-600' : 'text-emerald-800'}`}>
-                    {mode === 'forward' ? fmt(calc.netProfit) : fmt(neededPrice)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-mono text-slate-600">{calc.marginPct.toFixed(1)}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-2.5">
+          {rows.map(({ platform, calc, neededPrice }) => {
+            const val = mode === 'forward' ? calc.netProfit : neededPrice;
+            const barPct = mode === 'forward'
+              ? Math.max(2, (Math.max(0, val) / maxProfit) * 100)
+              : Math.max(8, (Math.min(neededPrice, 120) / Math.max(120, neededPrice)) * 100);
+            const selected = platform.id === activePlatform.id;
+            return (
+              <button
+                key={platform.id}
+                type="button"
+                onClick={() => setSelectedId(platform.id)}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition ${
+                  selected ? 'bg-slate-900 text-white' : 'hover:bg-slate-50'
+                }`}
+              >
+                <span className="w-28 shrink-0 text-xs font-semibold sm:w-36">{platform.name}</span>
+                <div className="hidden flex-1 sm:block">
+                  <div className={`h-2.5 w-full overflow-hidden rounded-full ${selected ? 'bg-slate-700' : 'bg-slate-100'}`}>
+                    <div
+                      style={{ width: `${barPct}%` }}
+                      className={`h-full rounded-full transition-all ${
+                        mode === 'forward' && val < 0 ? 'bg-rose-500' : selected ? 'bg-emerald-400' : 'bg-emerald-500'
+                      }`}
+                    />
+                  </div>
+                </div>
+                <span className={`ml-auto w-24 text-right font-mono text-xs font-bold tabular-nums ${selected ? 'text-white' : val < 0 ? 'text-rose-600' : 'text-slate-900'}`}>
+                  {fmt(val)}
+                </span>
+                <span className={`hidden w-20 text-right text-[11px] sm:inline ${selected ? 'text-slate-300' : 'text-slate-400'}`}>
+                  {fmt(calc.totalFees)} fee
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>
