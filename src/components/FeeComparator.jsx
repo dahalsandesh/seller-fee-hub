@@ -1,23 +1,48 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, Coffee, Shirt, Sparkles, Tag } from 'lucide-react';
+import { Check, ChevronDown, Coffee, Copy, Shirt, Sparkles, Tag } from 'lucide-react';
 import { PLATFORMS, computeFees, solveListingPrice } from '../data/platforms.js';
 
 const fmt = (n) => `$${Number(n || 0).toFixed(2)}`;
 
-const BRAND_BADGES = {
-  etsy: ['E', 'bg-orange-500 text-white'],
-  ebay: ['eB', 'bg-blue-600 text-white'],
-  shopify: ['S', 'bg-emerald-600 text-white'],
-  stripe: ['St', 'bg-indigo-600 text-white'],
-  paypal: ['P', 'bg-sky-700 text-white'],
-  square: ['Sq', 'bg-slate-900 text-white'],
-  poshmark: ['Pm', 'bg-rose-700 text-white'],
-  depop: ['D', 'bg-red-600 text-white'],
-  mercari: ['M', 'bg-indigo-500 text-white'],
-  tiktok: ['TT', 'bg-zinc-900 text-white'],
-  stockx: ['SX', 'bg-emerald-700 text-white'],
-  amazon: ['a', 'bg-amber-500 text-slate-950'],
+const FALLBACK_COLORS = {
+  etsy: 'bg-orange-500 text-white',
+  ebay: 'bg-blue-600 text-white',
+  shopify: 'bg-emerald-600 text-white',
+  stripe: 'bg-indigo-600 text-white',
+  paypal: 'bg-sky-700 text-white',
+  square: 'bg-slate-900 text-white',
+  poshmark: 'bg-rose-700 text-white',
+  depop: 'bg-red-600 text-white',
+  mercari: 'bg-indigo-500 text-white',
+  tiktok: 'bg-zinc-900 text-white',
+  stockx: 'bg-emerald-700 text-white',
+  amazon: 'bg-amber-500 text-slate-950',
 };
+
+function PlatformLogo({ platform, size = 'sm' }) {
+  const [failed, setFailed] = useState(false);
+  const dim = size === 'lg' ? 'h-12 w-12 rounded-2xl' : 'h-8 w-8 rounded-lg';
+  const imgDim = size === 'lg' ? 'h-7 w-7' : 'h-5 w-5';
+
+  if (failed || !platform.domain) {
+    return (
+      <span className={`flex shrink-0 items-center justify-center font-extrabold shadow-sm ${dim} ${size === 'lg' ? 'text-sm' : 'text-[10px]'} ${FALLBACK_COLORS[platform.id] || 'bg-slate-800 text-white'}`}>
+        {platform.name.slice(0, 2)}
+      </span>
+    );
+  }
+  return (
+    <span className={`flex shrink-0 items-center justify-center border border-slate-200 bg-white shadow-sm ${dim}`}>
+      <img
+        src={`https://www.google.com/s2/favicons?domain=${platform.domain}&sz=64`}
+        alt={`${platform.name} logo`}
+        className={`${imgDim} object-contain`}
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    </span>
+  );
+}
 
 const PRESETS = [
   { label: 'Mug', price: 24, cost: 6, ship: 5, Icon: Coffee },
@@ -36,6 +61,7 @@ export default function FeeComparator({ focusPlatform = null }) {
   const [shippingCharged, setShippingCharged] = useState(0);
   const [adPct, setAdPct] = useState(0);
   const [showMore, setShowMore] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const activePlatform = focusPlatform || PLATFORMS.find((p) => p.id === selectedId) || PLATFORMS[0];
 
@@ -55,11 +81,27 @@ export default function FeeComparator({ focusPlatform = null }) {
   const costShare = Math.min(100 - feeShare, (current.calc.totalCost / gross) * 100);
   const profitShare = Math.max(0, 100 - feeShare - costShare);
   const maxProfit = Math.max(1, ...rows.map((r) => Math.max(0, r.calc.netProfit)));
-  const [badgeText, badgeTone] = BRAND_BADGES[activePlatform.id] || [activePlatform.name[0], 'bg-slate-800 text-white'];
+
+  const health = current.calc.netProfit < 0
+    ? { label: 'Losing money', cls: 'bg-rose-100 text-rose-700' }
+    : current.calc.marginPct < 15
+      ? { label: 'Thin profit', cls: 'bg-amber-100 text-amber-800' }
+      : { label: 'Healthy profit', cls: 'bg-emerald-100 text-emerald-800' };
+
+  const copySummary = async () => {
+    const text = mode === 'forward'
+      ? `${activePlatform.name} Breakdown\nBuyer pays: ${fmt(current.calc.gross)}\nFees: -${fmt(current.calc.totalFees)}\nCost + shipping: -${fmt(current.calc.totalCost)}\nYou keep: ${fmt(current.calc.netProfit)} (${current.calc.marginPct.toFixed(1)}% margin)`
+      : `${activePlatform.name} Pricing\nTarget profit: ${fmt(targetProfit)}\nCosts: ${fmt(itemCost + shippingCost)}\nSuggested listing price: ${fmt(current.neededPrice)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch { /* ignore */ }
+  };
 
   return (
     <div className="space-y-8">
-      {/* Quick try-it presets */}
+      {/* 1-click presets */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-1 text-xs font-semibold text-slate-500">Try an example:</span>
         {PRESETS.map(({ label, price, cost, ship, Icon }) => (
@@ -78,18 +120,10 @@ export default function FeeComparator({ focusPlatform = null }) {
       <div className="grid gap-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-5">
           <div className="inline-flex w-full rounded-2xl bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setMode('forward')}
-              className={`flex-1 rounded-xl py-2 text-xs font-semibold transition ${mode === 'forward' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
-            >
+            <button type="button" onClick={() => setMode('forward')} className={`flex-1 rounded-xl py-2 text-xs font-semibold transition ${mode === 'forward' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}>
               What do I keep?
             </button>
-            <button
-              type="button"
-              onClick={() => setMode('reverse')}
-              className={`flex-1 rounded-xl py-2 text-xs font-semibold transition ${mode === 'reverse' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
-            >
+            <button type="button" onClick={() => setMode('reverse')} className={`flex-1 rounded-xl py-2 text-xs font-semibold transition ${mode === 'reverse' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}>
               What should I charge?
             </button>
           </div>
@@ -138,82 +172,96 @@ export default function FeeComparator({ focusPlatform = null }) {
           </div>
         </div>
 
-        {/* Right: Friendly Visual Answer */}
-        <div className="flex flex-col justify-between gap-6 rounded-2xl bg-slate-50 p-6 lg:col-span-7">
-          <div className="flex items-start gap-3.5">
-            <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-sm font-extrabold shadow-sm ${badgeTone}`}>
-              {badgeText}
-            </span>
-            <div>
-              <div className="text-xs font-semibold text-slate-500">
-                {mode === 'forward' ? `${activePlatform.name} · You take home` : `${activePlatform.name} · Suggested price`}
+        {/* Right: Receipt-style crystal-clear breakdown */}
+        <div className="flex flex-col justify-between gap-5 rounded-2xl bg-slate-50 p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3.5">
+              <PlatformLogo platform={activePlatform} size="lg" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-600">{activePlatform.name}</span>
+                  {mode === 'forward' && (
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${health.cls}`}>{health.label}</span>
+                  )}
+                </div>
+                <div className={`mt-0.5 text-4xl font-extrabold tracking-tight tabular-nums sm:text-5xl ${mode === 'forward' && current.calc.netProfit < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                  {mode === 'forward' ? fmt(current.calc.netProfit) : fmt(current.neededPrice)}
+                </div>
+                <div className="text-xs text-slate-500">
+                  {mode === 'forward' ? `you take home (${current.calc.marginPct.toFixed(1)}% margin)` : `charge this to keep ${fmt(targetProfit)}`}
+                </div>
               </div>
-              <div className={`text-5xl font-extrabold tracking-tight tabular-nums ${mode === 'forward' && current.calc.netProfit < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
-                {mode === 'forward' ? fmt(current.calc.netProfit) : fmt(current.neededPrice)}
-              </div>
-              <p className="mt-1.5 text-sm text-slate-600">
-                {mode === 'forward'
-                  ? `If a buyer pays ${fmt(current.calc.gross)}, ${activePlatform.name} takes ${fmt(current.calc.totalFees)} and your costs are ${fmt(current.calc.totalCost)}.`
-                  : `Charge ${fmt(current.neededPrice)} so you still keep ${fmt(targetProfit)} after ${activePlatform.name} fees and costs.`}
-              </p>
             </div>
+            <button
+              type="button"
+              onClick={copySummary}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-100"
+            >
+              {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+              {copied ? 'Copied' : 'Copy math'}
+            </button>
           </div>
 
           {mode === 'forward' && (
-            <div className="space-y-3">
-              <div className="flex h-5 w-full overflow-hidden rounded-full bg-slate-200 p-0.5">
+            <>
+              <div className="flex h-4 w-full overflow-hidden rounded-full bg-slate-200 p-0.5">
                 <div style={{ width: `${profitShare}%` }} className="rounded-l-full bg-emerald-500 transition-all duration-300" />
                 <div style={{ width: `${costShare}%` }} className="bg-slate-400 transition-all duration-300" />
                 <div style={{ width: `${feeShare}%` }} className="rounded-r-full bg-rose-400 transition-all duration-300" />
               </div>
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div className="rounded-xl bg-white p-2.5 text-center shadow-sm">
-                  <div className="inline-flex items-center gap-1 text-slate-500"><span className="h-2 w-2 rounded-full bg-emerald-500" /> You keep</div>
-                  <div className="mt-0.5 font-mono font-bold text-slate-900">{fmt(current.calc.netProfit)}</div>
+
+              {/* Receipt lines */}
+              <div className="divide-y divide-slate-200/70 rounded-xl border border-slate-200 bg-white px-4 py-1 text-xs">
+                <div className="flex justify-between py-2">
+                  <span className="text-slate-600">Buyer pays</span>
+                  <span className="font-mono font-semibold text-slate-900">{fmt(current.calc.gross)}</span>
                 </div>
-                <div className="rounded-xl bg-white p-2.5 text-center shadow-sm">
-                  <div className="inline-flex items-center gap-1 text-slate-500"><span className="h-2 w-2 rounded-full bg-slate-400" /> Your cost</div>
-                  <div className="mt-0.5 font-mono font-bold text-slate-900">{fmt(current.calc.totalCost)}</div>
+                <div className="flex justify-between py-2">
+                  <span className="text-slate-600">{activePlatform.name} fee ({current.calc.effectiveFeePct.toFixed(1)}%)</span>
+                  <span className="font-mono font-semibold text-rose-600">−{fmt(current.calc.totalFees)}</span>
                 </div>
-                <div className="rounded-xl bg-white p-2.5 text-center shadow-sm">
-                  <div className="inline-flex items-center gap-1 text-slate-500"><span className="h-2 w-2 rounded-full bg-rose-400" /> App fee</div>
-                  <div className="mt-0.5 font-mono font-bold text-rose-700">{fmt(current.calc.totalFees)}</div>
+                <div className="flex justify-between py-2">
+                  <span className="text-slate-600">Your item cost + shipping</span>
+                  <span className="font-mono font-semibold text-slate-700">−{fmt(current.calc.totalCost)}</span>
+                </div>
+                <div className="flex justify-between py-2.5 text-sm font-bold">
+                  <span className="text-slate-900">Profit you keep</span>
+                  <span className={`font-mono ${current.calc.netProfit < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                    {fmt(current.calc.netProfit)}
+                  </span>
                 </div>
               </div>
-            </div>
+            </>
           )}
         </div>
       </div>
 
-      {/* Platform Bars with Brand Monogram Badges */}
+      {/* Real-logo Comparison Bars */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-slate-900">
-            {mode === 'forward' ? 'Compare all 12 apps — ranked best to worst' : 'Lowest price needed on each app'}
+            {mode === 'forward' ? 'All 12 platforms — ranked by what you keep' : 'Lowest listing price needed on each platform'}
           </h2>
-          <span className="text-xs text-slate-500">Tap any app to inspect</span>
+          <span className="text-xs text-slate-500">Tap any logo to inspect</span>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           {rows.map(({ platform, calc, neededPrice }) => {
             const val = mode === 'forward' ? calc.netProfit : neededPrice;
             const barPct = mode === 'forward'
               ? Math.max(3, (Math.max(0, val) / maxProfit) * 100)
               : Math.max(10, (Math.min(neededPrice, 120) / Math.max(120, neededPrice)) * 100);
             const selected = platform.id === activePlatform.id;
-            const [bTxt, bTone] = BRAND_BADGES[platform.id] || [platform.name[0], 'bg-slate-800 text-white'];
             return (
               <button
                 key={platform.id}
                 type="button"
                 onClick={() => setSelectedId(platform.id)}
-                className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
+                className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition ${
                   selected ? 'bg-slate-900 text-white shadow-sm' : 'hover:bg-slate-50'
                 }`}
               >
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-extrabold ${bTone}`}>
-                  {bTxt}
-                </span>
-                <span className="w-24 shrink-0 text-xs font-bold sm:w-32">{platform.name}</span>
+                <PlatformLogo platform={platform} />
+                <span className="w-28 shrink-0 text-xs font-bold sm:w-36">{platform.name}</span>
                 <div className="hidden flex-1 sm:block">
                   <div className={`h-2.5 w-full overflow-hidden rounded-full ${selected ? 'bg-slate-700' : 'bg-slate-100'}`}>
                     <div
@@ -228,7 +276,7 @@ export default function FeeComparator({ focusPlatform = null }) {
                   {fmt(val)}
                 </span>
                 <span className={`hidden w-20 text-right text-[11px] sm:inline ${selected ? 'text-slate-300' : 'text-slate-400'}`}>
-                  -{fmt(calc.totalFees)} fee
+                  −{fmt(calc.totalFees)} fee
                 </span>
               </button>
             );
