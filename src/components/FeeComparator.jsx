@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Check, ChevronDown, Coffee, Copy, Shirt, Sparkles, Tag } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronDown, Coffee, Copy, Download, Link2, Shirt, Sparkles, Tag } from 'lucide-react';
 import { PLATFORMS, computeFees, solveListingPrice } from '../data/platforms.js';
 
 const fmt = (n) => `$${Number(n || 0).toFixed(2)}`;
@@ -52,16 +52,30 @@ const PRESETS = [
 ];
 
 export default function FeeComparator({ focusPlatform = null }) {
-  const [selectedId, setSelectedId] = useState(focusPlatform?.id || 'etsy');
-  const [mode, setMode] = useState('forward');
-  const [salePrice, setSalePrice] = useState(35);
-  const [targetProfit, setTargetProfit] = useState(20);
-  const [itemCost, setItemCost] = useState(11);
-  const [shippingCost, setShippingCost] = useState(4.5);
+  const initParams = useMemo(() => {
+    const sp = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+    return {
+      id: sp.get('id'),
+      mode: sp.get('m') === 'reverse' ? 'reverse' : 'forward',
+      price: Number(sp.get('p')) || 35,
+      target: Number(sp.get('t')) || 20,
+      cost: sp.has('c') ? Number(sp.get('c')) || 0 : 11,
+      ship: sp.has('s') ? Number(sp.get('s')) || 0 : 4.5,
+      ad: Number(sp.get('ad')) || 0,
+    };
+  }, []);
+
+  const [selectedId, setSelectedId] = useState(focusPlatform?.id || initParams.id || 'etsy');
+  const [mode, setMode] = useState(initParams.mode);
+  const [salePrice, setSalePrice] = useState(initParams.price);
+  const [targetProfit, setTargetProfit] = useState(initParams.target);
+  const [itemCost, setItemCost] = useState(initParams.cost);
+  const [shippingCost, setShippingCost] = useState(initParams.ship);
   const [shippingCharged, setShippingCharged] = useState(0);
-  const [adPct, setAdPct] = useState(0);
-  const [showMore, setShowMore] = useState(false);
+  const [adPct, setAdPct] = useState(initParams.ad);
+  const [showMore, setShowMore] = useState(initParams.ad > 0);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const activePlatform = focusPlatform || PLATFORMS.find((p) => p.id === selectedId) || PLATFORMS[0];
 
@@ -81,6 +95,37 @@ export default function FeeComparator({ focusPlatform = null }) {
   const costShare = Math.min(100 - feeShare, (current.calc.totalCost / gross) * 100);
   const profitShare = Math.max(0, 100 - feeShare - costShare);
   const maxProfit = Math.max(1, ...rows.map((r) => Math.max(0, r.calc.netProfit)));
+  const maxNeeded = Math.max(1, ...rows.map((r) => r.neededPrice));
+
+  const copyShareLink = async () => {
+    const q = new URLSearchParams({ m: mode, p: salePrice, t: targetProfit, c: itemCost, s: shippingCost, ad: adPct, id: activePlatform.id });
+    const url = `${window.location.origin}${window.location.pathname}?${q.toString()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 1800);
+    } catch { /* ignore */ }
+  };
+
+  const exportCsv = () => {
+    const header = ['Platform', 'Fee Total ($)', 'Effective Fee (%)', 'Net Profit ($)', 'Margin (%)', 'Needed Price for Target ($)'];
+    const body = rows.map((r) => [
+      r.platform.name,
+      r.calc.totalFees.toFixed(2),
+      r.calc.effectiveFeePct.toFixed(1),
+      r.calc.netProfit.toFixed(2),
+      r.calc.marginPct.toFixed(1),
+      r.neededPrice.toFixed(2),
+    ]);
+    const csv = [header, ...body].map((row) => row.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `seller-fees-comparison-${salePrice}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const health = current.calc.netProfit < 0
     ? { label: 'Losing money', cls: 'bg-rose-100 text-rose-700' }
@@ -144,11 +189,11 @@ export default function FeeComparator({ focusPlatform = null }) {
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="text-xs font-semibold text-slate-600">What it cost you ($)</span>
-                <input type="number" min="0" step="0.5" value={itemCost} onChange={(e) => setItemCost(Number(e.target.value) || 0)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold focus:border-emerald-600 focus:bg-white focus:outline-none" />
+                <input type="number" min="0" step="0.5" value={itemCost} onChange={(e) => setItemCost(Number(e.target.value) || 0)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-semibold focus:border-emerald-600 focus:bg-white focus:outline-none sm:text-sm" />
               </label>
               <label className="block">
                 <span className="text-xs font-semibold text-slate-600">Shipping you pay ($)</span>
-                <input type="number" min="0" step="0.5" value={shippingCost} onChange={(e) => setShippingCost(Number(e.target.value) || 0)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold focus:border-emerald-600 focus:bg-white focus:outline-none" />
+                <input type="number" min="0" step="0.5" value={shippingCost} onChange={(e) => setShippingCost(Number(e.target.value) || 0)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-semibold focus:border-emerald-600 focus:bg-white focus:outline-none sm:text-sm" />
               </label>
             </div>
           </div>
@@ -192,14 +237,24 @@ export default function FeeComparator({ focusPlatform = null }) {
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={copySummary}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-100"
-            >
-              {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-              {copied ? 'Copied' : 'Copy math'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={copyShareLink}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-100"
+              >
+                {linkCopied ? <Check size={13} className="text-emerald-600" /> : <Link2 size={13} />}
+                {linkCopied ? 'Link copied' : 'Share link'}
+              </button>
+              <button
+                type="button"
+                onClick={copySummary}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-100"
+              >
+                {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                {copied ? 'Copied' : 'Copy math'}
+              </button>
+            </div>
           </div>
 
           {mode === 'forward' && (
@@ -242,14 +297,23 @@ export default function FeeComparator({ focusPlatform = null }) {
           <h2 className="text-base font-bold text-slate-900">
             {mode === 'forward' ? 'All 12 platforms — ranked by what you keep' : 'Lowest listing price needed on each platform'}
           </h2>
-          <span className="text-xs text-slate-500">Tap any logo to inspect</span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-slate-500 sm:inline">Tap any logo to inspect</span>
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              <Download size={12} /> Export CSV
+            </button>
+          </div>
         </div>
         <div className="space-y-1.5">
           {rows.map(({ platform, calc, neededPrice }) => {
             const val = mode === 'forward' ? calc.netProfit : neededPrice;
             const barPct = mode === 'forward'
               ? Math.max(3, (Math.max(0, val) / maxProfit) * 100)
-              : Math.max(10, (Math.min(neededPrice, 120) / Math.max(120, neededPrice)) * 100);
+              : Math.max(6, (neededPrice / maxNeeded) * 100);
             const selected = platform.id === activePlatform.id;
             return (
               <button

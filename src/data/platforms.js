@@ -12,7 +12,7 @@ export const PLATFORMS = [
   { id: 'mercari', domain: 'mercari.com', slug: 'mercari-fee-calculator', name: 'Mercari', region: 'US Standard', percent: 10.0, fixed: 0, breakdown: '10% flat selling fee on item price + shipping charged to buyer', notes: 'Check category promotions & direct deposit fees.' },
   { id: 'tiktok', domain: 'tiktok.com', slug: 'tiktok-shop-fee-calculator', name: 'TikTok Shop', region: 'US Standard', percent: 6.0, fixed: 0, breakdown: '6% baseline referral fee across most US categories', notes: 'Creator affiliate commission (if used) is extra.' },
   { id: 'stockx', domain: 'stockx.com', slug: 'stockx-fee-calculator', name: 'StockX', region: 'US Level 1', percent: 12.0, fixed: 0, breakdown: '9% transaction (Level 1) + 3% payment processing', notes: 'Higher seller levels drop transaction fee down to 7%.' },
-  { id: 'amazon', domain: 'amazon.com', slug: 'amazon-referral-fee-calculator', name: 'Amazon (Referral)', region: 'US Typical FBM', percent: 15.0, fixed: 0.30, breakdown: '~15% referral fee (varies 8%–20% by category; FBA fees extra)', notes: 'Does not include FBA pick-and-pack fulfillment or storage.' },
+  { id: 'amazon', domain: 'amazon.com', slug: 'amazon-referral-fee-calculator', name: 'Amazon (Referral)', region: 'US Typical FBM', percent: 15.0, fixed: 0, minFeeFloor: 0.30, breakdown: '~15% referral fee ($0.30 minimum per item; varies 8%–20% by category)', notes: 'Does not include FBA pick-and-pack fulfillment or storage.' },
 ];
 
 export function computeFees(platform, { salePrice = 0, shippingCharged = 0, itemCost = 0, shippingCost = 0, adPct = 0 }) {
@@ -22,6 +22,9 @@ export function computeFees(platform, { salePrice = 0, shippingCharged = 0, item
     platformFee = gross > 0 ? platform.minFeeFlat : 0;
   } else {
     platformFee = gross > 0 ? (gross * platform.percent) / 100 + platform.fixed : 0;
+    if (platform.minFeeFloor && gross > 0 && platformFee < platform.minFeeFloor) {
+      platformFee = platform.minFeeFloor;
+    }
   }
   const adFee = (gross * Math.max(0, Number(adPct) || 0)) / 100;
   const totalFees = platformFee + adFee;
@@ -38,6 +41,9 @@ export function solveListingPrice(platform, { targetProfit = 20, itemCost = 0, s
   const needed = (Math.max(0, Number(targetProfit) || 0) + Math.max(0, Number(itemCost) || 0) + Math.max(0, Number(shippingCost) || 0) + platform.fixed) / denom;
   if (platform.minFeeSaleThreshold && needed < platform.minFeeSaleThreshold) {
     return (Math.max(0, Number(targetProfit) || 0) + Math.max(0, Number(itemCost) || 0) + Math.max(0, Number(shippingCost) || 0) + platform.minFeeFlat) / Math.max(0.05, 1 - Math.max(0, Number(adPct) || 0) / 100);
+  }
+  if (platform.minFeeFloor && (needed * platform.percent) / 100 + platform.fixed < platform.minFeeFloor) {
+    return (Math.max(0, Number(targetProfit) || 0) + Math.max(0, Number(itemCost) || 0) + Math.max(0, Number(shippingCost) || 0) + platform.minFeeFloor) / Math.max(0.05, 1 - Math.max(0, Number(adPct) || 0) / 100);
   }
   return needed;
 }
