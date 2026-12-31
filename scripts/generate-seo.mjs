@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { PLATFORMS } from '../src/data/platforms.js';
 
-const SITE_URL = (process.env.SITE_URL || 'https://sellerfeehub.com').replace(/\/+$/, '');
+const SITE_URL = (process.env.SITE_URL || 'https://fees.dahalsandesh.com.np').replace(/\/+$/, '');
 const today = new Date().toISOString().slice(0, 10);
 const urls = ['/', '/compare', '/about', '/privacy', '/terms', '/contact', ...PLATFORMS.map((p) => `/${p.slug}`)];
 

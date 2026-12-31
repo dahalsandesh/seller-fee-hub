@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://sellerfeehub.com/sitemap.xml
+Sitemap: https://fees.dahalsandesh.com.np/sitemap.xml
