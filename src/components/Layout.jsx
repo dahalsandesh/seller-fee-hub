@@ -26,6 +26,8 @@ export default function Layout({ children }) {
         <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>© {new Date().getFullYear()} SellerFee · Simple profit math, zero signups.</div>
           <div className="flex flex-wrap gap-4 font-medium">
+            <a href="https://labels.dahalsandesh.com.np" className="hover:text-slate-900">LabelSheet</a>
+            <a href="https://invoice.dahalsandesh.com.np" className="hover:text-slate-900">Invoice Studio</a>
             <Link to="/about" className="hover:text-slate-900">About</Link>
             <Link to="/privacy" className="hover:text-slate-900">Privacy</Link>
             <Link to="/terms" className="hover:text-slate-900">Terms</Link>
